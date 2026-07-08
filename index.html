@@ -1,0 +1,700 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+<title>Расходы за неделю</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Special+Elite&family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<style>
+  :root {
+    --paper: #F2EDE1;
+    --paper-dark: #E4DCC8;
+    --ink: #211F1B;
+    --ink-soft: #55503F;
+    --red: #A23B2E;
+    --green: #3E5C3A;
+    --line: #C9BFA6;
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body {
+    margin: 0; padding: 0;
+    background: var(--paper-dark);
+    color: var(--ink);
+    font-family: 'IBM Plex Sans', sans-serif;
+    min-height: 100vh;
+  }
+  body {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 24px 12px 60px;
+  }
+  h1 {
+    font-family: 'Special Elite', monospace;
+    font-size: 1.5rem;
+    letter-spacing: 0.5px;
+    margin: 0 0 4px;
+    text-align: center;
+  }
+  .subtitle {
+    font-size: 0.85rem;
+    color: var(--ink-soft);
+    text-align: center;
+    margin-bottom: 20px;
+    max-width: 340px;
+    line-height: 1.4;
+  }
+  .upload-zone {
+    width: 100%;
+    max-width: 380px;
+    background: var(--paper);
+    border: 2px dashed var(--line);
+    border-radius: 4px;
+    padding: 28px 16px;
+    text-align: center;
+    margin-bottom: 18px;
+  }
+  .upload-btn {
+    display: inline-block;
+    background: var(--ink);
+    color: var(--paper);
+    font-family: 'IBM Plex Sans', sans-serif;
+    font-weight: 600;
+    font-size: 0.95rem;
+    padding: 13px 26px;
+    border-radius: 3px;
+    cursor: pointer;
+    border: none;
+  }
+  .upload-btn:active { transform: scale(0.98); }
+  input[type="file"] { display: none; }
+  .upload-hint {
+    font-size: 0.78rem;
+    color: var(--ink-soft);
+    margin-top: 10px;
+  }
+
+  /* --- Чек --- */
+  .receipt {
+    width: 100%;
+    max-width: 380px;
+    background: var(--paper);
+    position: relative;
+    padding: 26px 22px 34px;
+    box-shadow: 0 6px 18px rgba(0,0,0,0.18);
+    display: none;
+  }
+  .receipt.visible { display: block; }
+  .receipt::after {
+    content: "";
+    position: absolute;
+    bottom: -11px; left: 0; right: 0; height: 22px;
+    background:
+      linear-gradient(-45deg, var(--paper-dark) 6px, transparent 0) 0 8px,
+      linear-gradient(45deg, var(--paper-dark) 6px, transparent 0) 0 8px;
+    background-size: 16px 16px;
+    background-repeat: repeat-x;
+    background-color: var(--paper);
+  }
+  .receipt-period {
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: 0.78rem;
+    color: var(--ink-soft);
+    text-align: center;
+    border-bottom: 1px dashed var(--line);
+    padding-bottom: 12px;
+    margin-bottom: 14px;
+  }
+  .receipt-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: 0.86rem;
+    padding: 6px 0;
+    gap: 8px;
+  }
+  .receipt-row .cat-name {
+    overflow: hidden;
+    white-space: nowrap;
+    position: relative;
+  }
+  .receipt-row .cat-name span { background: var(--paper); padding-right: 4px; }
+  .receipt-row .cat-name::before {
+    content: "";
+    position: absolute;
+    bottom: 3px; left: 0; right: 0;
+    border-bottom: 1px dotted var(--ink-soft);
+    z-index: -1;
+  }
+  .receipt-row .amount { flex-shrink: 0; font-weight: 500; }
+  .receipt-row .amount.over { color: var(--red); font-weight: 600; }
+  .receipt-row .amount.under { color: var(--green); }
+  .budget-note {
+    font-size: 0.68rem;
+    color: var(--ink-soft);
+    text-align: right;
+    margin-top: -4px;
+    margin-bottom: 2px;
+  }
+  .receipt-total {
+    display: flex;
+    justify-content: space-between;
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: 1.05rem;
+    font-weight: 600;
+    border-top: 2px solid var(--ink);
+    margin-top: 10px;
+    padding-top: 12px;
+  }
+  .stamp {
+    font-family: 'Special Elite', monospace;
+    display: inline-block;
+    border: 3px solid currentColor;
+    border-radius: 6px;
+    padding: 6px 14px;
+    transform: rotate(-6deg);
+    font-size: 0.95rem;
+    letter-spacing: 1px;
+    margin: 18px auto 4px;
+    display: table;
+    mix-blend-mode: multiply;
+    opacity: 0.85;
+  }
+  .stamp.over { color: var(--red); }
+  .stamp.under { color: var(--green); }
+
+  .chart-wrap {
+    width: 100%;
+    max-width: 380px;
+    background: var(--paper);
+    padding: 16px 16px 8px;
+    margin-top: 14px;
+  }
+  .chart-wrap h3 {
+    font-family: 'Special Elite', monospace;
+    font-size: 0.95rem;
+    margin: 0 0 10px;
+  }
+  .bar-row { margin-bottom: 10px; }
+  .bar-label {
+    display: flex;
+    justify-content: space-between;
+    font-size: 0.78rem;
+    font-family: 'IBM Plex Mono', monospace;
+    margin-bottom: 3px;
+  }
+  .bar-track {
+    height: 8px;
+    background: var(--paper-dark);
+    border-radius: 4px;
+    overflow: hidden;
+  }
+  .bar-fill { height: 100%; border-radius: 4px; }
+
+  .history {
+    width: 100%;
+    max-width: 380px;
+    margin-top: 14px;
+    background: var(--paper);
+    padding: 16px;
+  }
+  .history h3 {
+    font-family: 'Special Elite', monospace;
+    font-size: 0.95rem;
+    margin: 0 0 10px;
+  }
+  .history-row {
+    display: flex;
+    justify-content: space-between;
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: 0.8rem;
+    padding: 5px 0;
+    border-bottom: 1px solid var(--paper-dark);
+  }
+  .history-row:last-child { border-bottom: none; }
+  .trend-up { color: var(--red); }
+  .trend-down { color: var(--green); }
+
+  details.settings {
+    width: 100%;
+    max-width: 380px;
+    margin-top: 18px;
+    background: var(--paper);
+    padding: 14px 16px;
+    font-size: 0.82rem;
+  }
+  details.settings summary {
+    font-family: 'Special Elite', monospace;
+    cursor: pointer;
+    font-size: 0.85rem;
+  }
+  .settings-row { margin: 12px 0 6px; }
+  .settings-row label {
+    display: block;
+    font-weight: 600;
+    margin-bottom: 4px;
+    font-size: 0.78rem;
+  }
+  .settings-row input, .settings-row textarea {
+    width: 100%;
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: 0.78rem;
+    padding: 7px;
+    border: 1px solid var(--line);
+    border-radius: 3px;
+    background: #fff;
+  }
+  .settings-row textarea { min-height: 70px; resize: vertical; }
+  .save-settings-btn {
+    margin-top: 10px;
+    background: var(--ink);
+    color: var(--paper);
+    border: none;
+    padding: 9px 16px;
+    border-radius: 3px;
+    font-size: 0.8rem;
+    font-weight: 600;
+  }
+  .uncategorized-note {
+    font-size: 0.72rem;
+    color: var(--ink-soft);
+    margin-top: 10px;
+    line-height: 1.5;
+  }
+  .error-box {
+    width: 100%;
+    max-width: 380px;
+    background: #F6E4E1;
+    border: 1px solid var(--red);
+    color: var(--red);
+    padding: 12px 14px;
+    border-radius: 4px;
+    font-size: 0.82rem;
+    margin-bottom: 16px;
+    display: none;
+  }
+  .error-box.visible { display: block; }
+</style>
+</head>
+<body>
+
+<h1>Расходы за неделю</h1>
+<p class="subtitle">Загрузите выписку из банка — отчёт соберётся сразу на телефоне. Ничего никуда не отправляется, всё считается прямо в браузере.</p>
+
+<div class="error-box" id="errorBox"></div>
+
+<div class="upload-zone">
+  <label class="upload-btn" for="fileInput">Загрузить выписку</label>
+  <input type="file" id="fileInput" accept=".csv,.xlsx,.xls">
+  <div class="upload-hint">CSV или Excel из приложения банка</div>
+</div>
+
+<div class="receipt" id="receipt">
+  <div class="receipt-period" id="receiptPeriod"></div>
+  <div id="receiptRows"></div>
+  <div class="receipt-total">
+    <span>ИТОГО</span>
+    <span id="receiptTotal"></span>
+  </div>
+  <div id="stampWrap" style="text-align:center;"></div>
+  <div class="uncategorized-note" id="uncatNote"></div>
+</div>
+
+<div class="chart-wrap" id="chartWrap" style="display:none;">
+  <h3>Структура расходов</h3>
+  <div id="barsContainer"></div>
+</div>
+
+<div class="history" id="historyWrap" style="display:none;">
+  <h3>По неделям</h3>
+  <div id="historyRows"></div>
+</div>
+
+<details class="settings">
+  <summary>Настройки: категории и бюджет</summary>
+  <div class="settings-row">
+    <label>Валюта</label>
+    <input type="text" id="settingCurrency" value="₸">
+  </div>
+  <div class="settings-row">
+    <label>Категории и ключевые слова (по одной категории на строку: Название = слово1, слово2)</label>
+    <textarea id="settingCategories"></textarea>
+  </div>
+  <div class="settings-row">
+    <label>Недельный бюджет по категориям (Название = сумма, пусто = без лимита)</label>
+    <textarea id="settingBudgets"></textarea>
+  </div>
+  <button class="save-settings-btn" id="saveSettingsBtn">Сохранить настройки</button>
+</details>
+
+<script>
+(function() {
+  "use strict";
+
+  const DATE_CANDIDATES = ["дата операции", "дата платежа", "дата", "date"];
+  const DESC_CANDIDATES = ["назначение платежа", "описание операции", "описание", "merchant", "получатель", "название", "operation", "назначение"];
+  const AMOUNT_CANDIDATES = ["сумма операции", "сумма в тенге", "сумма списания", "сумма", "amount"];
+  const UNCATEGORIZED = "Прочее / не распознано";
+
+  const DEFAULT_CATEGORIES = {
+    "Продукты": ["magnum", "small", "market", "магнум", "продукт", "galmart", "metro"],
+    "Рестораны и кафе": ["kfc", "starbucks", "mcdonald", "burger", "coffee", "ресторан", "кафе", "wolt", "glovo", "chocofood"],
+    "Транспорт": ["yandex", "taxi", "такси", "indriver", "bolt", "азс", "kazmunay", "airport", "авиабилет"],
+    "Связь и интернет": ["beeline", "tele2", "activ", "kcell", "altel"],
+    "Коммунальные платежи": ["коммунал", "квартплата", "жкх", "электроэнерг", "отопление"],
+    "Развлечения": ["netflix", "spotify", "kino", "кино", "steam", "playstation"],
+    "Здоровье": ["аптека", "pharmacy", "clinic", "клиника", "стоматолог"],
+    "Онлайн-покупки": ["wildberries", "aliexpress", "amazon", "ozon", "kaspi shop"],
+    "Одежда и обувь": ["lc waikiki", "zara", "h&m", "sinsay"],
+  };
+  const DEFAULT_BUDGETS = {
+    "Продукты": 40000, "Рестораны и кафе": 20000, "Транспорт": 15000,
+    "Связь и интернет": 10000, "Коммунальные платежи": null, "Развлечения": 10000,
+    "Здоровье": null, "Онлайн-покупки": 15000, "Одежда и обувь": null,
+    [UNCATEGORIZED]: null,
+  };
+
+  const STORAGE_KEY = "expense_tracker_state_v1";
+
+  function loadState() {
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY);
+      if (!raw) return { categories: DEFAULT_CATEGORIES, budgets: DEFAULT_BUDGETS, currency: "₸", history: [] };
+      const parsed = JSON.parse(raw);
+      return {
+        categories: parsed.categories || DEFAULT_CATEGORIES,
+        budgets: parsed.budgets || DEFAULT_BUDGETS,
+        currency: parsed.currency || "₸",
+        history: parsed.history || [],
+      };
+    } catch (e) {
+      return { categories: DEFAULT_CATEGORIES, budgets: DEFAULT_BUDGETS, currency: "₸", history: [] };
+    }
+  }
+
+  function saveState(state) {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+  }
+
+  let state = loadState();
+
+  function findColumn(headers, candidates) {
+    const lower = headers.map(h => String(h).trim().toLowerCase());
+    for (const cand of candidates) {
+      const idx = lower.findIndex(h => h.includes(cand));
+      if (idx !== -1) return idx;
+    }
+    return -1;
+  }
+
+  function parseAmount(raw) {
+    if (typeof raw === "number") return raw;
+    let s = String(raw).trim().replace(/\u00a0/g, "").replace(/\s/g, "").replace(",", ".");
+    s = s.replace(/[^\d.\-]/g, "");
+    if (!s || s === "-" || s === ".") return 0;
+    const v = parseFloat(s);
+    return isNaN(v) ? 0 : v;
+  }
+
+  function excelSerialToDate(n) {
+    const utcDays = Math.floor(n - 25569);
+    const utcValue = utcDays * 86400;
+    return new Date(utcValue * 1000);
+  }
+
+  function parseDateVal(raw) {
+    if (typeof raw === "number") {
+      const d = excelSerialToDate(raw);
+      return d.toISOString().slice(0, 10);
+    }
+    const s = String(raw).trim();
+    let m = s.match(/^(\d{2})\.(\d{2})\.(\d{4})$/);
+    if (m) return `${m[3]}-${m[2]}-${m[1]}`;
+    m = s.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+    if (m) return `${m[1]}-${m[2]}-${m[3]}`;
+    m = s.match(/^(\d{2})\/(\d{2})\/(\d{4})$/);
+    if (m) return `${m[3]}-${m[2]}-${m[1]}`;
+    m = s.match(/^(\d{2})\.(\d{2})\.(\d{2})$/);
+    if (m) return `20${m[3]}-${m[2]}-${m[1]}`;
+    return null;
+  }
+
+  function categorize(desc, categories) {
+    const text = (desc || "").toLowerCase();
+    for (const [cat, kws] of Object.entries(categories)) {
+      for (const kw of kws) {
+        if (kw && text.includes(kw.toLowerCase())) return cat;
+      }
+    }
+    return UNCATEGORIZED;
+  }
+
+  function showError(msg) {
+    const box = document.getElementById("errorBox");
+    box.textContent = msg;
+    box.classList.add("visible");
+  }
+  function clearError() {
+    const box = document.getElementById("errorBox");
+    box.classList.remove("visible");
+    box.textContent = "";
+  }
+
+  function parseWorkbookToRows(workbook) {
+    const sheetName = workbook.SheetNames[0];
+    const sheet = workbook.Sheets[sheetName];
+    return XLSX.utils.sheet_to_json(sheet, { header: 1, raw: true, defval: "" });
+  }
+
+  function processRows(rows) {
+    if (!rows || rows.length < 2) {
+      throw new Error("Файл пустой или не содержит данных.");
+    }
+    const headers = rows[0].map(h => String(h || ""));
+    const dateIdx = findColumn(headers, DATE_CANDIDATES);
+    const descIdx = findColumn(headers, DESC_CANDIDATES);
+    const amountIdx = findColumn(headers, AMOUNT_CANDIDATES);
+
+    if (dateIdx === -1 || descIdx === -1 || amountIdx === -1) {
+      const missing = [];
+      if (dateIdx === -1) missing.push("дата");
+      if (descIdx === -1) missing.push("описание");
+      if (amountIdx === -1) missing.push("сумма");
+      throw new Error(
+        `Не удалось найти колонки: ${missing.join(", ")}. ` +
+        `Заголовки в файле: ${headers.join(" | ")}. ` +
+        `Попробуйте выгрузить выписку в другом формате из приложения банка.`
+      );
+    }
+
+    const transactions = [];
+    for (let i = 1; i < rows.length; i++) {
+      const row = rows[i];
+      const rawAmount = row[amountIdx];
+      if (rawAmount === undefined || rawAmount === null || rawAmount === "") continue;
+      const amount = parseAmount(rawAmount);
+      if (amount === 0) continue;
+      if (amount >= 0) continue; // берём только расходы (отрицательные суммы)
+      const date = parseDateVal(row[dateIdx]);
+      const description = String(row[descIdx] || "").trim();
+      transactions.push({ date, description, amount: Math.abs(amount) });
+    }
+    return transactions;
+  }
+
+  function fmtMoney(n, currency) {
+    return n.toLocaleString("ru-RU", { minimumFractionDigits: 0, maximumFractionDigits: 0 }) + " " + currency;
+  }
+
+  function renderReceipt(transactions) {
+    const categories = state.categories;
+    const budgets = state.budgets;
+    const currency = state.currency;
+
+    transactions.forEach(t => t.category = categorize(t.description, categories));
+
+    const dates = transactions.map(t => t.date).filter(Boolean).sort();
+    const periodStart = dates[0];
+    const periodEnd = dates[dates.length - 1];
+
+    const totals = {};
+    for (const t of transactions) totals[t.category] = (totals[t.category] || 0) + t.amount;
+
+    const total = Object.values(totals).reduce((a, b) => a + b, 0);
+
+    document.getElementById("receiptPeriod").textContent =
+      (periodStart && periodEnd) ? `${fmtDate(periodStart)} — ${fmtDate(periodEnd)}` : "Период не определён";
+
+    const rowsEl = document.getElementById("receiptRows");
+    rowsEl.innerHTML = "";
+    let anyOverBudget = false;
+
+    const sortedCats = Object.keys(totals).sort((a, b) => totals[b] - totals[a]);
+    for (const cat of sortedCats) {
+      const spent = totals[cat];
+      const budget = budgets[cat];
+      const row = document.createElement("div");
+      row.className = "receipt-row";
+      const nameSpan = document.createElement("span");
+      nameSpan.className = "cat-name";
+      nameSpan.innerHTML = `<span>${cat}</span>`;
+      const amountSpan = document.createElement("span");
+      amountSpan.className = "amount";
+      amountSpan.textContent = fmtMoney(spent, currency);
+      if (budget != null && budget > 0) {
+        if (spent > budget) { amountSpan.classList.add("over"); anyOverBudget = true; }
+        else { amountSpan.classList.add("under"); }
+      }
+      row.appendChild(nameSpan);
+      row.appendChild(amountSpan);
+      rowsEl.appendChild(row);
+
+      if (budget != null && budget > 0) {
+        const note = document.createElement("div");
+        note.className = "budget-note";
+        const diff = spent - budget;
+        note.textContent = diff > 0
+          ? `бюджет ${fmtMoney(budget, currency)}, превышение ${fmtMoney(diff, currency)}`
+          : `бюджет ${fmtMoney(budget, currency)}, остаток ${fmtMoney(-diff, currency)}`;
+        rowsEl.appendChild(note);
+      }
+    }
+
+    document.getElementById("receiptTotal").textContent = fmtMoney(total, currency);
+
+    const stampWrap = document.getElementById("stampWrap");
+    stampWrap.innerHTML = "";
+    const stamp = document.createElement("div");
+    stamp.className = "stamp " + (anyOverBudget ? "over" : "under");
+    stamp.textContent = anyOverBudget ? "ЕСТЬ ПРЕВЫШЕНИЯ" : "В РАМКАХ БЮДЖЕТА";
+    stampWrap.appendChild(stamp);
+
+    const uncatCount = transactions.filter(t => t.category === UNCATEGORIZED).length;
+    const uncatEl = document.getElementById("uncatNote");
+    uncatEl.textContent = uncatCount > 0
+      ? `${uncatCount} операц. не распознано — дополните категории в настройках ниже, чтобы в следующий раз они попали точнее.`
+      : "";
+
+    document.getElementById("receipt").classList.add("visible");
+
+    renderBars(totals, total, currency);
+    updateHistory(periodStart, periodEnd, totals, total);
+  }
+
+  function fmtDate(iso) {
+    const [y, m, d] = iso.split("-");
+    return `${d}.${m}.${y}`;
+  }
+
+  const BAR_COLORS = ["#A23B2E", "#3E5C3A", "#8A6C3F", "#2C6660", "#7A5C7E", "#B5793A", "#556B7D", "#8E4A4A", "#4A6E4A"];
+
+  function renderBars(totals, total, currency) {
+    const wrap = document.getElementById("chartWrap");
+    const container = document.getElementById("barsContainer");
+    container.innerHTML = "";
+    const sorted = Object.entries(totals).sort((a, b) => b[1] - a[1]);
+    sorted.forEach(([cat, amount], i) => {
+      const pct = total > 0 ? (amount / total * 100) : 0;
+      const row = document.createElement("div");
+      row.className = "bar-row";
+      row.innerHTML = `
+        <div class="bar-label"><span>${cat}</span><span>${pct.toFixed(0)}%</span></div>
+        <div class="bar-track"><div class="bar-fill" style="width:${pct}%; background:${BAR_COLORS[i % BAR_COLORS.length]}"></div></div>
+      `;
+      container.appendChild(row);
+    });
+    wrap.style.display = sorted.length ? "block" : "none";
+  }
+
+  function updateHistory(periodStart, periodEnd, totals, total) {
+    state.history.push({ periodStart, periodEnd, totals, total, savedAt: new Date().toISOString() });
+    state.history = state.history.slice(-12);
+    saveState(state);
+    renderHistory();
+  }
+
+  function renderHistory() {
+    const wrap = document.getElementById("historyWrap");
+    const rowsEl = document.getElementById("historyRows");
+    rowsEl.innerHTML = "";
+    const weeks = state.history.slice().reverse();
+    if (weeks.length < 1) { wrap.style.display = "none"; return; }
+
+    weeks.forEach((week, i) => {
+      const prev = weeks[i + 1];
+      const row = document.createElement("div");
+      row.className = "history-row";
+      let trendHtml = "";
+      if (prev) {
+        const delta = week.total - prev.total;
+        if (Math.abs(delta) > 0.5) {
+          const cls = delta > 0 ? "trend-up" : "trend-down";
+          const arrow = delta > 0 ? "▲" : "▼";
+          trendHtml = ` <span class="${cls}">${arrow} ${fmtMoney(Math.abs(delta), state.currency)}</span>`;
+        }
+      }
+      row.innerHTML = `<span>${fmtDate(week.periodStart)}–${fmtDate(week.periodEnd)}</span><span>${fmtMoney(week.total, state.currency)}${trendHtml}</span>`;
+      rowsEl.appendChild(row);
+    });
+    wrap.style.display = "block";
+  }
+
+  function categoriesToText(categories) {
+    return Object.entries(categories).map(([cat, kws]) => `${cat} = ${kws.join(", ")}`).join("\n");
+  }
+  function textToCategories(text) {
+    const result = {};
+    text.split("\n").forEach(line => {
+      const idx = line.indexOf("=");
+      if (idx === -1) return;
+      const cat = line.slice(0, idx).trim();
+      const kws = line.slice(idx + 1).split(",").map(s => s.trim()).filter(Boolean);
+      if (cat) result[cat] = kws;
+    });
+    return Object.keys(result).length ? result : DEFAULT_CATEGORIES;
+  }
+  function budgetsToText(budgets) {
+    return Object.entries(budgets).map(([cat, v]) => `${cat} = ${v == null ? "" : v}`).join("\n");
+  }
+  function textToBudgets(text) {
+    const result = {};
+    text.split("\n").forEach(line => {
+      const idx = line.indexOf("=");
+      if (idx === -1) return;
+      const cat = line.slice(0, idx).trim();
+      const raw = line.slice(idx + 1).trim();
+      result[cat] = raw === "" ? null : parseFloat(raw.replace(/[^\d.]/g, ""));
+    });
+    return result;
+  }
+
+  function initSettingsUI() {
+    document.getElementById("settingCurrency").value = state.currency;
+    document.getElementById("settingCategories").value = categoriesToText(state.categories);
+    document.getElementById("settingBudgets").value = budgetsToText(state.budgets);
+
+    document.getElementById("saveSettingsBtn").addEventListener("click", () => {
+      state.currency = document.getElementById("settingCurrency").value.trim() || "₸";
+      state.categories = textToCategories(document.getElementById("settingCategories").value);
+      state.budgets = textToBudgets(document.getElementById("settingBudgets").value);
+      saveState(state);
+      alert("Настройки сохранены. Загрузите файл заново, чтобы применить их к отчёту.");
+    });
+  }
+
+  document.getElementById("fileInput").addEventListener("change", function(e) {
+    clearError();
+    const file = e.target.files[0];
+    if (!file) return;
+
+    const reader = new FileReader();
+    reader.onload = function(evt) {
+      try {
+        const data = new Uint8Array(evt.target.result);
+        const workbook = XLSX.read(data, { type: "array", cellDates: false });
+        const rows = parseWorkbookToRows(workbook);
+        const transactions = processRows(rows);
+        if (transactions.length === 0) {
+          showError("В файле не найдено ни одной расходной операции. Проверьте формат выписки.");
+          return;
+        }
+        renderReceipt(transactions);
+      } catch (err) {
+        showError("Ошибка обработки файла: " + err.message);
+      }
+    };
+    reader.onerror = function() {
+      showError("Не удалось прочитать файл.");
+    };
+    reader.readAsArrayBuffer(file);
+  });
+
+  initSettingsUI();
+  renderHistory();
+})();
+</script>
+</body>
+</html>
